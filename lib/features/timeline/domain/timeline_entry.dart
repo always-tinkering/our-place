@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 enum EntryType {
   built,
@@ -13,6 +13,22 @@ enum EntryType {
         EntryType.figuredOut => 'figured_out',
         EntryType.showedUp => 'showed_up',
         EntryType.received => 'received',
+      };
+
+  String get displayLabel => switch (this) {
+        EntryType.built => 'Built',
+        EntryType.survived => 'Survived',
+        EntryType.figuredOut => 'Figured Out',
+        EntryType.showedUp => 'Showed Up',
+        EntryType.received => 'Received',
+      };
+
+  Color get color => switch (this) {
+        EntryType.built => const Color(0xFFC8864E),
+        EntryType.survived => const Color(0xFF9A4A4A),
+        EntryType.figuredOut => const Color(0xFF4A8A78),
+        EntryType.showedUp => const Color(0xFF4A6A8A),
+        EntryType.received => const Color(0xFF7A5A9A),
       };
 
   static EntryType fromLabel(String label) => switch (label) {

@@ -52,7 +52,7 @@ class TimelineRepositoryImpl implements TimelineRepository {
   @override
   Future<TimelineEntry?> getById(String id) async {
     final rows = await _db.query(
-      'SELECT * FROM $_table WHERE id = ?1 AND is_deleted = 0',
+      'SELECT * FROM $_table WHERE id = ?1',
       [id],
     );
     if (rows.isEmpty) return null;
@@ -62,7 +62,7 @@ class TimelineRepositoryImpl implements TimelineRepository {
   @override
   Future<List<TimelineEntry>> getAll() async {
     final rows = await _db.query(
-      'SELECT * FROM $_table WHERE is_deleted = 0 ORDER BY created_at DESC',
+      'SELECT * FROM $_table ORDER BY created_at DESC',
     );
     return rows.map(TimelineEntry.fromMap).toList();
   }
@@ -70,7 +70,7 @@ class TimelineRepositoryImpl implements TimelineRepository {
   @override
   Future<List<TimelineEntry>> getCrisisEntries() async {
     final rows = await _db.query(
-      'SELECT * FROM $_table WHERE is_deleted = 0 AND is_crisis_visible = 1 ORDER BY created_at DESC',
+      'SELECT * FROM $_table WHERE is_crisis_visible = 1 ORDER BY created_at DESC',
     );
     return rows.map(TimelineEntry.fromMap).toList();
   }
@@ -79,7 +79,7 @@ class TimelineRepositoryImpl implements TimelineRepository {
   Stream<List<TimelineEntry>> watchAll() {
     return _db
         .watch(
-          'SELECT * FROM $_table WHERE is_deleted = 0 ORDER BY created_at DESC',
+          'SELECT * FROM $_table ORDER BY created_at DESC',
         )
         .map((rows) => rows.map(TimelineEntry.fromMap).toList());
   }
@@ -88,7 +88,7 @@ class TimelineRepositoryImpl implements TimelineRepository {
   Stream<List<TimelineEntry>> watchCrisisEntries() {
     return _db
         .watch(
-          'SELECT * FROM $_table WHERE is_deleted = 0 AND is_crisis_visible = 1 ORDER BY created_at DESC',
+          'SELECT * FROM $_table WHERE is_crisis_visible = 1 ORDER BY created_at DESC',
         )
         .map((rows) => rows.map(TimelineEntry.fromMap).toList());
   }

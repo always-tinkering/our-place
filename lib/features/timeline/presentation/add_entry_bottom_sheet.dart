@@ -6,7 +6,6 @@ import '../../../features/timeline/data/timeline_providers.dart';
 import '../../../features/timeline/data/timeline_repository_impl.dart';
 import '../../../features/timeline/domain/timeline_entry.dart';
 import '../../../shared/theme/app_theme.dart';
-import 'widgets/entry_type_display.dart';
 
 Future<void> showAddEntrySheet(BuildContext context) {
   return showModalBottomSheet(
@@ -29,7 +28,7 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
   final _eraController = TextEditingController();
 
   EntryType _selectedType = EntryType.built;
-  bool _isCrisisVisible = false;
+  bool _isCrisisVisible = true;
   bool _saving = false;
 
   @override

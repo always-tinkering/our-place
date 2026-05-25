@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../../../features/timeline/domain/timeline_entry.dart';
 import '../../../../shared/theme/app_theme.dart';
-import 'entry_type_display.dart';
 
 final _dateFormat = DateFormat('MMM d, yyyy');
 
