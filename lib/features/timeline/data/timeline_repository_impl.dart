@@ -22,22 +22,27 @@ class TimelineRepositoryImpl implements TimelineRepository {
   Future<void> save(TimelineEntry entry) async {
     final m = entry.toMap();
     await _db.execute('''
-      INSERT INTO $_table (id, created_at, body, context_note, entry_type, era_tag, is_crisis_visible)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      INSERT INTO $_table
+        (id, created_at, updated_at, body, meaning, entry_type, era_tag, is_crisis_visible, source_gratitude_id)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
       ON CONFLICT(id) DO UPDATE SET
-        body = excluded.body,
-        context_note = excluded.context_note,
-        entry_type = excluded.entry_type,
-        era_tag = excluded.era_tag,
-        is_crisis_visible = excluded.is_crisis_visible
+        updated_at          = excluded.updated_at,
+        body                = excluded.body,
+        meaning             = excluded.meaning,
+        entry_type          = excluded.entry_type,
+        era_tag             = excluded.era_tag,
+        is_crisis_visible   = excluded.is_crisis_visible,
+        source_gratitude_id = excluded.source_gratitude_id
     ''', [
       m['id'],
       m['created_at'],
+      m['updated_at'],
       m['body'],
-      m['context_note'],
+      m['meaning'],
       m['entry_type'],
       m['era_tag'],
       m['is_crisis_visible'],
+      m['source_gratitude_id'],
     ]);
   }
 
@@ -91,6 +96,30 @@ class TimelineRepositoryImpl implements TimelineRepository {
           'SELECT * FROM $_table WHERE is_crisis_visible = 1 ORDER BY created_at DESC',
         )
         .map((rows) => rows.map(TimelineEntry.fromMap).toList());
+  }
+
+  @override
+  Future<List<TimelineEntry>> search(String query) async {
+    if (query.trim().isEmpty) return getAll();
+    final sanitized = query.trim().replaceAll('"', '""');
+    final rows = await _db.query(
+      '''
+      SELECT t.* FROM $_table t
+      JOIN timeline_fts f ON t.rowid = f.rowid
+      WHERE timeline_fts MATCH ?"
+      ORDER BY t.created_at DESC
+      ''',
+      ['"$sanitized"'],
+    );
+    return rows.map(TimelineEntry.fromMap).toList();
+  }
+
+  @override
+  Future<List<String>> getDistinctEraTags() async {
+    final rows = await _db.query(
+      'SELECT DISTINCT era_tag FROM $_table WHERE era_tag IS NOT NULL ORDER BY era_tag',
+    );
+    return rows.map((r) => r['era_tag'] as String).toList();
   }
 }
 

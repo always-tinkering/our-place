@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -7,36 +9,137 @@ import '../../../features/timeline/data/timeline_repository_impl.dart';
 import '../../../features/timeline/domain/timeline_entry.dart';
 import '../../../shared/theme/app_theme.dart';
 
-Future<void> showAddEntrySheet(BuildContext context) {
+Future<void> showAddEntrySheet(BuildContext context, {TimelineEntry? existing}) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    builder: (_) => const _AddEntrySheet(),
+    builder: (_) => _AddEntrySheet(existing: existing),
   );
 }
 
+// ── Type inference keyword lists ──────────────────────────────────────────────
+
+const _builtSignals = [
+  'built', 'made', 'created', 'launched', 'finished', 'completed', 'shipped',
+  'designed', 'wrote', 'coded', 'fabricated', 'installed', 'published', 'deployed',
+];
+const _survivedSignals = [
+  'survived', 'got through', 'made it', 'held on', 'kept going', "didn't quit",
+  'stayed', 'endured', 'hard', 'difficult', 'tough', 'brutal', 'despite',
+];
+const _figuredOutSignals = [
+  'figured out', 'learned', 'realized', 'understood', 'discovered', 'solved',
+  'worked out', 'clicked', 'finally', 'makes sense', 'now i know',
+];
+const _showedUpSignals = [
+  'showed up', 'was there', 'stayed present', 'followed through', 'kept my word',
+  'was present', "didn't cancel", 'honored',
+];
+const _receivedSignals = [
+  'received', 'got', 'someone gave', 'they showed up', 'was given',
+  'someone helped', 'unexpected', 'surprised',
+];
+
+EntryType? _inferType(String text) {
+  if (text.trim().isEmpty) return null;
+  final lower = text.toLowerCase();
+
+  int score(List<String> signals) =>
+      signals.where((s) => lower.contains(s)).length;
+
+  final scores = {
+    EntryType.built: score(_builtSignals),
+    EntryType.survived: score(_survivedSignals),
+    EntryType.figuredOut: score(_figuredOutSignals),
+    EntryType.showedUp: score(_showedUpSignals),
+    EntryType.received: score(_receivedSignals),
+  };
+
+  final max = scores.values.reduce((a, b) => a > b ? a : b);
+  if (max == 0) return null;
+  return scores.entries.firstWhere((e) => e.value == max).key;
+}
+
+// ── Sheet widget ──────────────────────────────────────────────────────────────
+
 class _AddEntrySheet extends ConsumerStatefulWidget {
-  const _AddEntrySheet();
+  final TimelineEntry? existing;
+
+  const _AddEntrySheet({this.existing});
 
   @override
   ConsumerState<_AddEntrySheet> createState() => _AddEntrySheetState();
 }
 
 class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
-  final _bodyController = TextEditingController();
-  final _contextController = TextEditingController();
-  final _eraController = TextEditingController();
+  late final TextEditingController _bodyController;
+  late final TextEditingController _meaningController;
+  late final TextEditingController _eraController;
 
-  EntryType _selectedType = EntryType.built;
-  bool _isCrisisVisible = true;
+  late EntryType _selectedType;
+  late bool _isCrisisVisible;
   bool _saving = false;
+
+  // Type inference state
+  EntryType? _inferredType;
+  bool _userOverrodeInference = false;
+  Timer? _inferTimer;
+
+  // Era autocomplete
+  List<String> _eraSuggestions = [];
+
+  bool get _isEditing => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _bodyController = TextEditingController(text: e?.body ?? '');
+    _meaningController = TextEditingController(text: e?.meaning ?? '');
+    _eraController = TextEditingController(text: e?.eraTag ?? '');
+    _selectedType = e?.entryType ?? EntryType.built;
+    _isCrisisVisible = e?.isCrisisVisible ?? true;
+
+    _bodyController.addListener(_onBodyChanged);
+    _loadEraSuggestions();
+  }
 
   @override
   void dispose() {
+    _inferTimer?.cancel();
     _bodyController.dispose();
-    _contextController.dispose();
+    _meaningController.dispose();
     _eraController.dispose();
     super.dispose();
+  }
+
+  void _onBodyChanged() {
+    if (_userOverrodeInference) return;
+    _inferTimer?.cancel();
+    _inferTimer = Timer(const Duration(milliseconds: 600), () {
+      final inferred = _inferType(_bodyController.text);
+      if (!mounted) return;
+      setState(() {
+        _inferredType = inferred;
+        if (inferred != null) _selectedType = inferred;
+      });
+    });
+  }
+
+  void _selectType(EntryType type) {
+    setState(() {
+      _selectedType = type;
+      _userOverrodeInference = type != _inferredType;
+      if (_userOverrodeInference) _inferredType = null;
+    });
+  }
+
+  Future<void> _loadEraSuggestions() async {
+    try {
+      final repo = await ref.read(timelineRepositoryProvider.future);
+      final tags = await repo.getDistinctEraTags();
+      if (mounted) setState(() => _eraSuggestions = tags);
+    } catch (_) {}
   }
 
   Future<void> _save() async {
@@ -46,19 +149,35 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
     setState(() => _saving = true);
     try {
       final repo = await ref.read(timelineRepositoryProvider.future);
-      await repo.save(TimelineEntry(
-        id: generateEntryId(),
-        createdAt: DateTime.now(),
-        body: body,
-        contextNote: _contextController.text.trim().isEmpty
-            ? null
-            : _contextController.text.trim(),
-        entryType: _selectedType,
-        eraTag: _eraController.text.trim().isEmpty
-            ? null
-            : _eraController.text.trim(),
-        isCrisisVisible: _isCrisisVisible,
-      ));
+      final now = DateTime.now();
+      final entry = _isEditing
+          ? widget.existing!.copyWith(
+              body: body,
+              meaning: _meaningController.text.trim().isEmpty
+                  ? null
+                  : _meaningController.text.trim(),
+              entryType: _selectedType,
+              eraTag: _eraController.text.trim().isEmpty
+                  ? null
+                  : _eraController.text.trim(),
+              isCrisisVisible: _isCrisisVisible,
+              updatedAt: now,
+            )
+          : TimelineEntry(
+              id: generateEntryId(),
+              createdAt: now,
+              updatedAt: now,
+              body: body,
+              meaning: _meaningController.text.trim().isEmpty
+                  ? null
+                  : _meaningController.text.trim(),
+              entryType: _selectedType,
+              eraTag: _eraController.text.trim().isEmpty
+                  ? null
+                  : _eraController.text.trim(),
+              isCrisisVisible: _isCrisisVisible,
+            );
+      await repo.save(entry);
       if (mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -74,10 +193,11 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header
           Row(
             children: [
               Text(
-                'NEW ENTRY',
+                _isEditing ? 'EDIT ENTRY' : 'NEW ENTRY',
                 style: AppTextStyles.mono(
                   fontSize: 11,
                   color: AppColors.textSecondary,
@@ -87,26 +207,26 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
               const Spacer(),
               GestureDetector(
                 onTap: () => Navigator.of(context).pop(),
-                child: const Icon(Icons.close,
-                    size: 18, color: AppColors.textMuted),
+                child: const Icon(Icons.close, size: 18, color: AppColors.textMuted),
               ),
             ],
           ),
           const Gap(16),
+
           // Type selector
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: EntryType.values.map((type) {
                 final selected = _selectedType == type;
+                final isInferred = _inferredType == type && !_userOverrodeInference;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: GestureDetector(
-                    onTap: () => setState(() => _selectedType = type),
+                    onTap: () => _selectType(type),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
                         color: selected
                             ? type.color.withValues(alpha: 0.15)
@@ -116,14 +236,29 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
                         ),
                         borderRadius: BorderRadius.circular(3),
                       ),
-                      child: Text(
-                        type.displayLabel,
-                        style: AppTextStyles.mono(
-                          fontSize: 10,
-                          color: selected ? type.color : AppColors.textMuted,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.08,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            type.displayLabel,
+                            style: AppTextStyles.mono(
+                              fontSize: 10,
+                              color: selected ? type.color : AppColors.textMuted,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: 0.08,
+                            ),
+                          ),
+                          if (isInferred) ...[
+                            const Gap(2),
+                            Text(
+                              'we guessed',
+                              style: AppTextStyles.mono(
+                                fontSize: 8,
+                                color: type.color.withValues(alpha: 0.6),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -132,10 +267,11 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
             ),
           ),
           const Gap(16),
+
           // Body field
           TextField(
             controller: _bodyController,
-            autofocus: true,
+            autofocus: !_isEditing,
             maxLines: null,
             minLines: 3,
             style: AppTextStyles.serif(fontSize: 17, height: 1.55),
@@ -144,47 +280,84 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
             ),
           ),
           const Gap(12),
-          // Context note
+
+          // Meaning field
           TextField(
-            controller: _contextController,
+            controller: _meaningController,
             style: AppTextStyles.serif(
                 fontSize: 14, color: AppColors.textSecondary, height: 1.45),
             decoration: const InputDecoration(
-              hintText: 'context or detail (optional)',
+              hintText: 'what does this mean? (optional)',
             ),
           ),
           const Gap(12),
-          // Era tag + crisis toggle in one row
+
+          // Era tag + crisis toggle
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: _eraController,
-                  style: AppTextStyles.mono(
-                      fontSize: 11, color: AppColors.textSecondary),
-                  decoration: const InputDecoration(
-                    hintText: 'era tag (e.g. Detroit years)',
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Autocomplete<String>(
+                  initialValue: TextEditingValue(text: _eraController.text),
+                  optionsBuilder: (value) {
+                    if (value.text.isEmpty) return const [];
+                    return _eraSuggestions.where((tag) =>
+                        tag.toLowerCase().contains(value.text.toLowerCase()));
+                  },
+                  onSelected: (tag) => _eraController.text = tag,
+                  fieldViewBuilder: (ctx, ctrl, focusNode, onSubmitted) {
+                    // Keep our controller in sync
+                    ctrl.addListener(() => _eraController.text = ctrl.text);
+                    return TextField(
+                      controller: ctrl,
+                      focusNode: focusNode,
+                      style: AppTextStyles.mono(
+                          fontSize: 11, color: AppColors.textSecondary),
+                      decoration: const InputDecoration(
+                        hintText: 'era tag (e.g. Detroit years)',
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                    );
+                  },
+                  optionsViewBuilder: (ctx, onSelected, options) => Align(
+                    alignment: Alignment.topLeft,
+                    child: Material(
+                      color: AppColors.surfaceVariant,
+                      elevation: 4,
+                      borderRadius: BorderRadius.circular(3),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 120),
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: options
+                              .map((tag) => ListTile(
+                                    dense: true,
+                                    title: Text(tag,
+                                        style: AppTextStyles.mono(
+                                            fontSize: 11,
+                                            color: AppColors.textSecondary)),
+                                    onTap: () => onSelected(tag),
+                                  ))
+                              .toList(),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
               const Gap(12),
+              // Crisis toggle
               GestureDetector(
-                onTap: () =>
-                    setState(() => _isCrisisVisible = !_isCrisisVisible),
+                onTap: () => setState(() => _isCrisisVisible = !_isCrisisVisible),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   decoration: BoxDecoration(
                     color: _isCrisisVisible
                         ? AppColors.rose.withValues(alpha: 0.15)
                         : AppColors.surfaceVariant,
                     border: Border.all(
-                      color: _isCrisisVisible
-                          ? AppColors.rose
-                          : AppColors.divider,
+                      color: _isCrisisVisible ? AppColors.rose : AppColors.divider,
                     ),
                     borderRadius: BorderRadius.circular(3),
                   ),
@@ -194,18 +367,14 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
                       Icon(
                         Icons.bookmark_outline,
                         size: 14,
-                        color: _isCrisisVisible
-                            ? AppColors.rose
-                            : AppColors.textMuted,
+                        color: _isCrisisVisible ? AppColors.rose : AppColors.textMuted,
                       ),
                       const Gap(4),
                       Text(
                         'CRISIS',
                         style: AppTextStyles.mono(
                           fontSize: 9,
-                          color: _isCrisisVisible
-                              ? AppColors.rose
-                              : AppColors.textMuted,
+                          color: _isCrisisVisible ? AppColors.rose : AppColors.textMuted,
                           fontWeight: FontWeight.w500,
                           letterSpacing: 0.08,
                         ),
@@ -217,6 +386,8 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
             ],
           ),
           const Gap(20),
+
+          // Save button
           SizedBox(
             width: double.infinity,
             child: FilledButton(
@@ -239,11 +410,9 @@ class _AddEntrySheetState extends ConsumerState<_AddEntrySheet> {
                       height: 16,
                       width: 16,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.background,
-                      ),
+                          strokeWidth: 2, color: AppColors.background),
                     )
-                  : const Text('SAVE ENTRY'),
+                  : Text(_isEditing ? 'SAVE CHANGES' : 'SAVE ENTRY'),
             ),
           ),
         ],

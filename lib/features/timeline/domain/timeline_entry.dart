@@ -45,59 +45,73 @@ enum EntryType {
 class TimelineEntry {
   final String id;
   final DateTime createdAt;
+  final DateTime updatedAt;
   final String body;
-  final String? contextNote;
+  final String? meaning;
   final EntryType entryType;
   final String? eraTag;
   final bool isCrisisVisible;
+  final String? sourceGratitudeId;
 
   const TimelineEntry({
     required this.id,
     required this.createdAt,
+    required this.updatedAt,
     required this.body,
-    this.contextNote,
+    this.meaning,
     required this.entryType,
     this.eraTag,
     required this.isCrisisVisible,
+    this.sourceGratitudeId,
   });
 
   factory TimelineEntry.fromMap(Map<String, Object?> map) {
+    final createdAt = DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int);
     return TimelineEntry(
       id: map['id'] as String,
-      createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
+      createdAt: createdAt,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int)
+          : createdAt,
       body: map['body'] as String,
-      contextNote: map['context_note'] as String?,
+      meaning: map['meaning'] as String?,
       entryType: EntryType.fromLabel(map['entry_type'] as String),
       eraTag: map['era_tag'] as String?,
       isCrisisVisible: (map['is_crisis_visible'] as int) == 1,
+      sourceGratitudeId: map['source_gratitude_id'] as String?,
     );
   }
 
   Map<String, Object?> toMap() => {
         'id': id,
         'created_at': createdAt.millisecondsSinceEpoch,
+        'updated_at': updatedAt.millisecondsSinceEpoch,
         'body': body,
-        'context_note': contextNote,
+        'meaning': meaning,
         'entry_type': entryType.label,
         'era_tag': eraTag,
         'is_crisis_visible': isCrisisVisible ? 1 : 0,
+        'source_gratitude_id': sourceGratitudeId,
       };
 
   TimelineEntry copyWith({
     String? body,
-    String? contextNote,
+    String? meaning,
     EntryType? entryType,
     String? eraTag,
     bool? isCrisisVisible,
+    DateTime? updatedAt,
   }) =>
       TimelineEntry(
         id: id,
         createdAt: createdAt,
+        updatedAt: updatedAt ?? DateTime.now(),
         body: body ?? this.body,
-        contextNote: contextNote ?? this.contextNote,
+        meaning: meaning ?? this.meaning,
         entryType: entryType ?? this.entryType,
         eraTag: eraTag ?? this.eraTag,
         isCrisisVisible: isCrisisVisible ?? this.isCrisisVisible,
+        sourceGratitudeId: sourceGratitudeId,
       );
 
   @override
