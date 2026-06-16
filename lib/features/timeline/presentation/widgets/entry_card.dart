@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../../../features/timeline/domain/timeline_entry.dart';
 import '../../../../shared/theme/app_theme.dart';
-import 'entry_type_display.dart';
 
 final _dateFormat = DateFormat('MMM d, yyyy');
 
@@ -61,10 +60,10 @@ class EntryCard extends StatelessWidget {
               entry.body,
               style: AppTextStyles.serif(fontSize: 17, height: 1.55),
             ),
-            if (entry.contextNote != null && entry.contextNote!.isNotEmpty) ...[
+            if (entry.meaning != null && entry.meaning!.isNotEmpty) ...[
               const Gap(8),
               Text(
-                entry.contextNote!,
+                entry.meaning!,
                 style: AppTextStyles.serif(
                     fontSize: 14,
                     color: AppColors.textSecondary,

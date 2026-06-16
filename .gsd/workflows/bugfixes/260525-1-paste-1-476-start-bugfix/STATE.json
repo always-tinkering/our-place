@@ -1,0 +1,32 @@
+{
+  "template": "bugfix",
+  "templateName": "Bug Fix",
+  "description": "[paste #1 +476 start bugfix",
+  "branch": "gsd/bugfix/paste-1-476-start-bugfix",
+  "phases": [
+    {
+      "name": "triage",
+      "index": 0,
+      "status": "active"
+    },
+    {
+      "name": "fix",
+      "index": 1,
+      "status": "pending"
+    },
+    {
+      "name": "verify",
+      "index": 2,
+      "status": "pending"
+    },
+    {
+      "name": "ship",
+      "index": 3,
+      "status": "pending"
+    }
+  ],
+  "currentPhase": 0,
+  "startedAt": "2026-05-25T21:58:22.510Z",
+  "updatedAt": "2026-05-25T21:58:22.510Z",
+  "artifactDir": "/Users/angrym4macmini/Developer/our_place/.gsd/workflows/bugfixes/260525-1-paste-1-476-start-bugfix"
+}
